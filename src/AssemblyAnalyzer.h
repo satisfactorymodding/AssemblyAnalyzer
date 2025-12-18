@@ -20,6 +20,17 @@ struct FunctionInfo {
     unsigned int VirtualTableFunctionOffset;
 };
 
+//Union that either contains the fully-discovered function info, or the next address to analyze.
+struct FunctionInfoStep {
+    bool bIsDone;
+    union {
+        FunctionInfo FinalFunctionInfo;     // if bIsDone
+        unsigned char* IntermediateAddress; // if !bIsDone
+    };
+    FunctionInfoStep(FunctionInfo FinalFunctionInfo) : bIsDone(true), FinalFunctionInfo(FinalFunctionInfo) {}
+    FunctionInfoStep(unsigned char* IntermediateAddress) : bIsDone(false), IntermediateAddress(IntermediateAddress) {}
+};
+
 typedef void(*LogDebugMessageFunctionType)(const char*);
 
 /** Sets up function used for debugging logging, if it's enabled by build configuration */
@@ -34,3 +45,9 @@ AA_API void SetDebugLoggingHook(LogDebugMessageFunctionType LogDebugMessage);
  * @return information about the function
  */
 AA_API FunctionInfo DiscoverFunction(unsigned char* FunctionPtr);
+
+/**
+ * Performs a single step of function analysis, stopping after following a single address.
+ * This can be used to find the next thunk without following the entire chain.
+ */
+AA_API FunctionInfoStep DiscoverFunctionStep(unsigned char* FunctionPtr);

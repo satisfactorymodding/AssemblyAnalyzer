@@ -51,9 +51,20 @@ bool IsVirtualTableJumpThunkInstruction(const ZydisDecodedInstruction& Instructi
            FirstOp.mem.index == ZydisRegister::ZYDIS_REGISTER_NONE;
 }
 
-//Performs code discovery for the function located at the given offset, determining it's kind and real address
+//Performs code discovery for the function located at the given offset, determining its kind and real address
 //by going through thunks if it's necessary and returns info about the final function
-FunctionInfo DiscoverFunction(uint8_t* FunctionPtr) {
+FunctionInfo DiscoverFunction(unsigned char* FunctionPtr) {
+    for (;;) {
+        const FunctionInfoStep Step = DiscoverFunctionStep(FunctionPtr);
+        if (Step.bIsDone) {
+            return Step.FinalFunctionInfo;
+        }
+        FunctionPtr = Step.IntermediateAddress;
+    }
+}
+
+//Iterative step
+FunctionInfoStep DiscoverFunctionStep(unsigned char* FunctionPtr) {
     ZydisDecoder decoder;
     ZydisDecoderInit(&decoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_ADDRESS_WIDTH_64);
 
@@ -80,7 +91,7 @@ FunctionInfo DiscoverFunction(uint8_t* FunctionPtr) {
         ZyanU64 ResultJumpAddress;
         const bool bSuccessCalculation = ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&Instruction, &Instruction.operands[0], (ZyanU64) FunctionPtr, &ResultJumpAddress));
         assert(bSuccessCalculation);
-        return DiscoverFunction((uint8_t*) ResultJumpAddress);
+        return (unsigned char*)ResultJumpAddress;
     }
 
     //test for indirect jump thunks, usually encountered in import table functions wrappers
@@ -88,8 +99,8 @@ FunctionInfo DiscoverFunction(uint8_t* FunctionPtr) {
         ZyanU64 ResultMemoryLocation;
         const bool bSuccessCalculation = ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&Instruction, &Instruction.operands[0], (ZyanU64) FunctionPtr, &ResultMemoryLocation));
         assert(bSuccessCalculation);
-        uint8_t* ResultJumpAddress = *(uint8_t**) ResultMemoryLocation;
-        return DiscoverFunction(ResultJumpAddress);
+        unsigned char* ResultJumpAddress = *(unsigned char**)ResultMemoryLocation;
+        return ResultJumpAddress;
     }
 
     //test for virtual table call thunk
